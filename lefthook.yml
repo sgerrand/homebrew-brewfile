@@ -9,9 +9,9 @@ pre-commit:
 
 pre-push:
   commands:
-    actionlint:
+    arbitre:
       glob: ".github/workflows/*.{yml,yaml}"
-      run: actionlint
+      run: arbitre
     zizmor:
       glob: ".github/workflows/*.{yml,yaml}"
       run: zizmor .github/workflows/

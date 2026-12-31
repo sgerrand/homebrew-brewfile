@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-brew install lefthook actionlint shellcheck zizmor
+brew install lefthook shellcheck zizmor
+brew tap jdx/arbitre https://github.com/jdx/arbitre
+brew install --cask jdx/arbitre/arbitre
 lefthook install
