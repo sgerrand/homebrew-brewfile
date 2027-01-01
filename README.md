@@ -29,6 +29,10 @@ bin/lint
 The linter checks for:
 
 - Duplicate `brew`, `cask`, `tap`, and `mas` entries
+- Lines it cannot read
+- Entries out of alphabetical order, for each type in each section
+- Packages from other taps with no matching `tap` line
+- `mas` entries with no numeric `id`
 - Deprecated taps (`homebrew/cask-drivers`, `homebrew/cask-fonts`, `homebrew/cask-versions`)
 
 ### Continuous integration

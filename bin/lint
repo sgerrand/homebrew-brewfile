@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+# Use the same sort order on macOS and Linux
+export LC_ALL=C
+
 BREWFILE="${1:-Brewfile}"
 errors=0
 
@@ -9,11 +12,37 @@ if [ ! -f "$BREWFILE" ]; then
   exit 1
 fi
 
-# Check for duplicate entries
-dups=$(grep -E "^(brew|cask|tap|mas) " "$BREWFILE" | sort | uniq -d) || true
-if [ -n "$dups" ]; then
-  echo "ERROR: Duplicate entries in $BREWFILE:"
-  printf '%s\n' "$dups" | sed 's/^/  /'
+# Check line format, duplicates, sort order, taps and App Store ids
+if ! awk '
+  function err(msg) { printf "%s:%d: %s\n", FILENAME, FNR, msg; bad++ }
+
+  /^[[:space:]]*$/ { next }
+  /^#/             { split("", prev); next }   # comment starts a new section
+  /^cask_args /    { next }
+
+  !/^(tap|brew|cask|mas) "[^"]+"(, .+)?$/ { err("cannot parse: " $0); next }
+
+  {
+    kind = $1
+    split($0, part, "\"")
+    name = part[2]
+    key  = tolower(name)
+
+    if (kind == "mas" && $0 !~ /, id: [0-9]+$/) err("mas entry needs a numeric id: " name)
+
+    if ((kind, key) in seen) err("duplicate " kind " \"" name "\", first on line " seen[kind, key])
+    else seen[kind, key] = FNR
+
+    if (kind in prev && key < prev[kind]) err(kind " \"" name "\" should come before \"" prev[kind] "\"")
+    else prev[kind] = key
+
+    if (kind == "tap") taps[key] = 1
+    else if (kind != "mas" && split(key, p, "/") == 3 && p[1] != "homebrew" && !((p[1] "/" p[2]) in taps))
+      err("no tap line for " name)
+  }
+
+  END { exit (bad > 0) }
+' "$BREWFILE"; then
   errors=$((errors + 1))
 fi
 
@@ -26,7 +55,7 @@ for tap in "homebrew/cask-drivers" "homebrew/cask-fonts" "homebrew/cask-versions
 done
 
 if [ "$errors" -gt 0 ]; then
-  printf '\n%d issue(s) found in %s\n' "$errors" "$BREWFILE"
+  printf '\nLint failed for %s\n' "$BREWFILE"
   exit 1
 fi
 
