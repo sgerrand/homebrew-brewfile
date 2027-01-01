@@ -8,6 +8,7 @@ tap "elastic/tap"
 tap "dbt-labs/dbt"
 tap "hashicorp/tap"
 tap "heroku/brew"
+tap "jdx/arbitre", "https://github.com/jdx/arbitre"
 tap "mongodb/brew"
 tap "puma/puma"
 
@@ -18,7 +19,6 @@ cask "xquartz"
 
 # Command line apps to install via Homebrew
 brew "ack"
-brew "actionlint"
 brew "adns"
 brew "adr-tools"
 brew "ansible"
@@ -383,6 +383,7 @@ cask "google-chrome@canary"
 cask "google-drive"
 cask "gpg-suite"
 cask "handbrake-app"
+cask "jdx/arbitre/arbitre", trusted: true
 cask "homebrew/cask/dash"
 cask "inkscape"
 cask "insomnia"
