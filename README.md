@@ -35,6 +35,20 @@ The linter checks for:
 - `mas` entries with no numeric `id`
 - Deprecated taps (`homebrew/cask-drivers`, `homebrew/cask-fonts`, `homebrew/cask-versions`)
 
+### Checking packages
+
+To check that packages still exist in Homebrew:
+
+```sh
+bin/check-packages
+```
+
+This needs `curl`, `jq` and a network connection. It fails if a package is missing, disabled, or listed as the wrong type. It warns if a package is deprecated or has a new name.
+
+It skips `mas` entries and packages from other taps.
+
 ### Continuous integration
 
 The lint script runs automatically on every push and pull request via GitHub Actions.
+
+The package check runs every Monday, and on pull requests that change the `Brewfile` or the check itself.
