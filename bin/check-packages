@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+#
+# Check that each brew and cask entry exists in Homebrew's public package list.
+# Skips mas entries and packages from other taps, as the list does not cover them.
+set -euo pipefail
+
+BREWFILE="${1:-Brewfile}"
+API="https://formulae.brew.sh/api"
+
+if [ ! -f "$BREWFILE" ]; then
+  echo "ERROR: $BREWFILE not found"
+  exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+for list in formula cask; do
+  file="$tmp/$list.json"
+  # Some curl versions return 0 when a retried download fails, so check the file too
+  if ! curl --fail --silent --show-error --location --compressed \
+    --retry 3 --max-time 60 --output "$file" "$API/$list.json" || [ ! -s "$file" ]; then
+    echo "ERROR: could not download $API/$list.json"
+    exit 1
+  fi
+done
+
+# One line per name: type, name, current name, kind of name, state, disable date, replacement
+# shellcheck disable=SC2016
+to_rows='
+  .[]
+  | (if .disabled then "disabled" elif .deprecated then "deprecated" else "ok" end) as $state
+  | (.disable_replacement_formula // .disable_replacement_cask
+     // .deprecation_replacement_formula // .deprecation_replacement_cask // "") as $replacement
+  | (.token // .name) as $current
+  | ([$current, "current"],
+     ((.aliases // [])[] | [., "alias"]),
+     (((.oldnames // []) + (.old_tokens // []))[] | [., "old"])) as [$name, $how]
+  | [$type, $name, $current, $how, $state, .disable_date // "", $replacement]
+  | @tsv
+'
+jq -r --arg type brew "$to_rows" "$tmp/formula.json" > "$tmp/index.tsv"
+jq -r --arg type cask "$to_rows" "$tmp/cask.json" >> "$tmp/index.tsv"
+
+awk -F '\t' -v actions="${GITHUB_ACTIONS:-}" '
+  function report(level, msg) {
+    if (actions == "true") printf "::%s file=%s,line=%d::%s\n", level, FILENAME, FNR, msg
+    else printf "%s:%d: %s: %s\n", FILENAME, FNR, level, msg
+    count[level]++
+  }
+
+  # First file: the package list
+  NR == FNR {
+    if ($4 == "current" || !(($1, $2) in current)) {
+      current[$1, $2] = $3; how[$1, $2] = $4; state[$1, $2] = $5
+      date[$1, $2] = $6; replacement[$1, $2] = $7
+    }
+    total[$1]++
+    next
+  }
+
+  # Second file: the Brewfile
+  !/^(brew|cask) "/ { next }
+
+  {
+    split($0, part, "\"")
+    type = substr($0, 1, 4)
+    name = part[2]
+    sub(/^homebrew\/(core|cask)\//, "", name)
+    if (name ~ /\//) { skipped++; next }
+
+    checked++
+    other = (type == "brew") ? "cask" : "brew"
+    label = type " \"" name "\""
+    use = replacement[type, name] ? ", use " replacement[type, name] : ""
+
+    if (!((type, name) in current)) {
+      if ((other, name) in current) report("error", label " should be a " other " entry")
+      else report("error", label " not found in Homebrew")
+    }
+    else if (state[type, name] == "disabled") report("error", label " is disabled" use)
+    else {
+      if (state[type, name] == "deprecated")
+        report("warning", label " is deprecated" (date[type, name] ? ", disabled from " date[type, name] : "") use)
+      if (how[type, name] == "old")
+        report("warning", label " is now called " current[type, name])
+    }
+  }
+
+  END {
+    if (!total["brew"] || !total["cask"]) { print "ERROR: Homebrew package list is empty"; exit 1 }
+    printf "%d checked, %d skipped from other taps, %d error(s), %d warning(s)\n", checked, skipped, count["error"], count["warning"]
+    exit (count["error"] > 0)
+  }
+' "$tmp/index.tsv" "$BREWFILE"
